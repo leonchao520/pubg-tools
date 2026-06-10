@@ -1,0 +1,79 @@
+version: "3.9"
+
+services:
+  # ─── Next.js 应用 ───────────────────────
+  app:
+    build:
+      context: .
+      args:
+        - STEAM_API_KEY
+        - PUBG_API_KEY
+    ports:
+      - "3456:3000"
+    environment:
+      - PUBG_API_KEY
+      - STEAM_API_KEY
+      - POSTGRES_PRISMA_URL=postgresql://pubgquery:pubgquery123@db:5432/pubgquery
+      - POSTGRES_URL_NON_POOLING=postgresql://pubgquery:pubgquery123@db:5432/pubgquery
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - API_PORT=3001
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    restart: unless-stopped
+
+  # ─── API 服务 (Express) ────────────────
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    ports:
+      - "8001:8001"
+    environment:
+      - PUBG_API_KEY
+      - STEAM_API_KEY
+      - POSTGRES_PRISMA_URL=postgresql://pubgquery:pubgquery123@db:5432/pubgquery
+      - POSTGRES_URL_NON_POOLING=postgresql://pubgquery:pubgquery123@db:5432/pubgquery
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - API_PORT=8001
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    restart: unless-stopped
+
+  # ─── PostgreSQL ─────────────────────────
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: pubgquery
+      POSTGRES_PASSWORD: pubgquery123
+      POSTGRES_DB: pubgquery
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pubgquery"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # ─── Redis ──────────────────────────────
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redisdata:/data
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  redisdata:
